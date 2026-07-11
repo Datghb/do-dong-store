@@ -2,12 +2,14 @@ import React, { useState, useMemo } from 'react';
 import { Search, Phone, Sparkles, ShieldCheck, Truck, Star, Plus, X } from 'lucide-react';
 import { CATEGORIES, PRODUCTS, formatPrice } from '@/data/products';
 import ChatWidget from '@/components/ChatWidget';
+import { productStore } from '@/lib/productStore';
+import { categoryStore } from '@/lib/categoryStore';
 
 const HERO = 'https://images.hostinger.com/079be096-1026-4a0e-8332-92ad034b7fcd.png';
 
 const TICKER = ['Hạc Đồng', 'Đỉnh Đồng', 'Bộ Ngũ Sự', 'Bình Hoa Đồng', 'Tượng Phong Thủy', 'Đồ Thờ Cúng'];
 
-const ProductCard = ({ p }) => (
+const ProductCard = ({ p, categories }) => (
     <article className="group relative overflow-hidden rounded-2xl border border-amber-800/25 bg-[#1b150e] transition-all duration-500 hover:border-amber-500/50 hover:-translate-y-1.5 hover:shadow-2xl hover:shadow-amber-900/30 [perspective:1000px]">
         <div className="relative aspect-[3/4] overflow-hidden bg-gradient-to-b from-[#241c12] to-[#120e08]">
             <img
@@ -25,7 +27,7 @@ const ProductCard = ({ p }) => (
         </div>
         <div className="p-5">
             <p className="text-xs uppercase tracking-widest text-amber-500/70">
-                {CATEGORIES.find((c) => c.id === p.category)?.label}
+                {categories.find((c) => c.id === p.category)?.label || p.category}
             </p>
             <h3 className="mt-1.5 font-display text-2xl font-semibold text-amber-50 leading-tight">{p.name}</h3>
             <p className="mt-2 text-sm text-amber-100/55 line-clamp-2">{p.desc}</p>
@@ -42,16 +44,25 @@ const ProductCard = ({ p }) => (
 const HomePage = () => {
     const [cat, setCat] = useState('all');
     const [query, setQuery] = useState('');
-    const [products, setProducts] = useState(() => {
-        try {
-            return [...PRODUCTS, ...JSON.parse(localStorage.getItem('custom-products') || '[]')];
-        } catch {
-            return PRODUCTS;
-        }
-    });
+    const [products, setProducts] = useState(PRODUCTS);
+    const [categories, setCategories] = useState(CATEGORIES.filter((item) => item.id !== 'all'));
     const [showForm, setShowForm] = useState(false);
     const [error, setError] = useState('');
     const [form, setForm] = useState({ name: '', category: 'hac-dong', price: '', image: '', desc: '', badge: '' });
+
+    React.useEffect(() => {
+        const load = () => productStore.list().then(setProducts);
+        load();
+        window.addEventListener(productStore.event, load);
+        return () => window.removeEventListener(productStore.event, load);
+    }, []);
+
+    React.useEffect(() => {
+        const load = () => categoryStore.list().then(setCategories);
+        load();
+        window.addEventListener(categoryStore.event, load);
+        return () => window.removeEventListener(categoryStore.event, load);
+    }, []);
 
     const addProduct = (e) => {
         e.preventDefault();
@@ -60,10 +71,7 @@ const HomePage = () => {
             setError('Vui lòng nhập đầy đủ tên, mô tả, ảnh và giá hợp lệ.');
             return;
         }
-        const product = { ...form, id: `custom-${Date.now()}`, name: form.name.trim(), desc: form.desc.trim(), image: form.image.trim(), badge: form.badge.trim(), price };
-        const customProducts = [...products.filter((p) => String(p.id).startsWith('custom-')), product];
-        localStorage.setItem('custom-products', JSON.stringify(customProducts));
-        setProducts((current) => [...current, product]);
+        productStore.create({ ...form, name: form.name.trim(), desc: form.desc.trim(), image: form.image.trim(), badge: form.badge.trim(), price });
         setForm({ name: '', category: 'hac-dong', price: '', image: '', desc: '', badge: '' });
         setError('');
         setShowForm(false);
@@ -93,14 +101,9 @@ const HomePage = () => {
                             <p className="text-[11px] uppercase tracking-[0.25em] text-amber-500/70">Đồng Mỹ Nghệ</p>
                         </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <button onClick={() => setShowForm(true)} className="flex items-center gap-2 rounded-full bg-amber-600 px-4 py-2 text-sm font-semibold text-[#14100b] hover:bg-amber-500 transition">
-                            <Plus size={16} /> <span className="hidden sm:inline">Thêm sản phẩm</span>
-                        </button>
-                        <a href="tel:0987654321" className="flex items-center gap-2 rounded-full border border-amber-600/40 px-4 py-2 text-sm font-medium text-amber-200 hover:bg-amber-600 hover:text-white transition">
-                            <Phone size={16} /> <span className="hidden md:inline">0987 654 321</span>
-                        </a>
-                    </div>
+                    <a href="tel:0987654321" className="flex items-center gap-2 rounded-full border border-amber-600/40 px-4 py-2 text-sm font-medium text-amber-200 hover:bg-amber-600 hover:text-white transition">
+                        <Phone size={16} /> <span className="hidden sm:inline">0987 654 321</span>
+                    </a>
                 </div>
             </header>
 
@@ -179,7 +182,7 @@ const HomePage = () => {
 
                 {/* Filters */}
                 <div className="mb-10 flex flex-wrap gap-3">
-                    {CATEGORIES.map((c) => (
+                    {[{ id: 'all', label: 'Tất cả sản phẩm' }, ...categories].map((c) => (
                         <button
                             key={c.id}
                             onClick={() => setCat(c.id)}
@@ -197,7 +200,7 @@ const HomePage = () => {
                 {filtered.length > 0 ? (
                     <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                         {filtered.map((p) => (
-                            <ProductCard key={p.id} p={p} />
+                            <ProductCard key={p.id} p={p} categories={categories} />
                         ))}
                     </div>
                 ) : (
@@ -229,7 +232,7 @@ const HomePage = () => {
                     </div>
                     <div className="text-sm text-amber-100/70 space-y-2">
                         <p className="font-semibold text-amber-200">Danh mục</p>
-                        {CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
+                        {categories.map((c) => (
                             <p key={c.id}>{c.label}</p>
                         ))}
                     </div>
